@@ -1,4 +1,8 @@
 <!-- mdformat global-off -->
+ Be respect to frok owner. never hide owner Informaction. follow the rules reposite rules.
+ lightflow
+Local-first DAG Workflow!
+তোমার Spider Web-এর মতো!
 
 # Lightflow: Deterministic DAG Workflow Engine for Python and AI Agents
 
