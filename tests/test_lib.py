@@ -9518,30 +9518,43 @@ stages:
           os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
       )
       env["PYTHONDONTWRITEBYTECODE"] = "1"
-      proc = subprocess.run(
-          [
-              py_exe,
-              "-m",
-              "lightflow",
-              "start",
-              f"--lightflow={noisy_manifest}",
-              "--log_id=noisy_fd1",
-              f"--state_dir={cli_state}",
-              "--json",
-          ],
-          capture_output=True,
-          text=True,
-          env=env,
-          check=False,
-      )
-      self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-      parsed_sub = json.loads(proc.stdout)
+      sub_out_file = os.path.join(self.temp_dir, "subprocess_fd1_out.txt")
+      sub_err_file = os.path.join(self.temp_dir, "subprocess_fd2_err.txt")
+      with (
+          open(sub_out_file, "w+", encoding="utf-8") as sub_out,
+          open(sub_err_file, "w+", encoding="utf-8") as sub_err,
+      ):
+        proc = subprocess.run(
+            [
+                py_exe,
+                "-m",
+                "lightflow",
+                "start",
+                f"--lightflow={noisy_manifest}",
+                "--log_id=noisy_fd1",
+                f"--state_dir={cli_state}",
+                "--json",
+            ],
+            stdout=sub_out,
+            stderr=sub_err,
+            text=True,
+            env=env,
+            check=False,
+        )
+        sub_out.flush()
+        sub_err.flush()
+        sub_out.seek(0)
+        sub_err.seek(0)
+        proc_stdout = sub_out.read()
+        proc_stderr = sub_err.read()
+      self.assertEqual(proc.returncode, 0, msg=proc_stderr)
+      parsed_sub = json.loads(proc_stdout)
       self.assertEqual(parsed_sub["schema_version"], 1)
       self.assertEqual(parsed_sub["state"], "COMPLETED")
       self.assertEqual(parsed_sub["outputs"]["step1"]["answer"], 42)
       for marker in ("PY_STDOUT_NOISE", "RAW_FD1_NOISE", "CHILD_FD1_NOISE"):
-        self.assertNotIn(marker, proc.stdout)
-        self.assertIn(marker, proc.stderr)
+        self.assertNotIn(marker, proc_stdout)
+        self.assertIn(marker, proc_stderr)
 
     # 5. Buffered orig_stdout / sys.__stdout__ noise is flushed BEFORE fd 1
     #    restore, and a broken stderr.flush() never leaks saved_fd or leaves
