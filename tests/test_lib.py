@@ -9509,7 +9509,7 @@ stages:
       self.assertIn(marker, inproc_stderr)
 
     # 4b. Also verify real `python3 -m lightflow` subprocess from checkout.
-    py_exe = shutil.which("python3")
+    py_exe = sys.executable
     if py_exe and os.path.isfile(
         os.path.join(oss_root, "lightflow", "__main__.py")
     ):
@@ -10405,14 +10405,14 @@ stages:
           "      until: 'payload.outputs.join.done == true'\n      stages:\n"
           "        - name: a\n          description: Branch A\n"
           "          python_action:\n            action_id: patch\n"
-          "            dry_run_output: {ok: true}\n"
+          "            dry_run_output: {\"ok\": true}\n"
           "        - name: b\n          description: Branch B\n"
           "          python_action:\n            action_id: patch\n"
-          "            dry_run_output: {ok: true}\n"
+          "            dry_run_output: {\"ok\": true}\n"
           "        - name: join\n          description: Join A and B\n"
           "          run_after: [a, b]\n          python_action:\n"
           "            action_id: patch\n"
-          "            dry_run_output: {done: true}\n"
+          "            dry_run_output: {\"done\": true}\n"
       )
     pj_buf = io.StringIO()
     with contextlib.redirect_stdout(pj_buf):
@@ -10449,9 +10449,9 @@ stages:
           "      max_iterations: 2\n"
           "      until: 'payload.outputs.a.idx == 0'\n"
           "      stages:\n"
-          "        - name: a\n          python_action: {action_id: patch}\n"
+          "        - name: a\n          python_action: {\"action_id\": \"patch\"}\n"
           "  - name: signoff\n    run_after: [lp]\n"
-          "    operator_action: {instructions: \"'Approve'\"}\n"
+          "    operator_action: {\"instructions\": \"'Approve'\"}\n"
       )
     with self.assertRaises(engine.OperatorActionSuspended):
       with contextlib.redirect_stdout(io.StringIO()):
@@ -10482,16 +10482,16 @@ stages:
           " repeat_until:\n      max_iterations: 2\n      until:"
           " 'payload.outputs.rev.ok == true'\n      stages:\n        - name:"
           " opt\n          run_if: 'false'\n          python_action:\n         "
-          "   action_id: patch\n            dry_run_output: {val: 1}\n        -"
+          "   action_id: patch\n            dry_run_output: {\"val\": 1}\n        -"
           " name: follow\n          run_after: [opt]\n          trigger_rule:"
           " NONE_FAILED\n          run_if: \"succeeded('opt') &&"
           ' payload.outputs.opt.val > 0"\n          python_action:\n          '
-          "  action_id: patch\n            dry_run_output: {ok: true}\n       "
+          "  action_id: patch\n            dry_run_output: {\"ok\": true}\n       "
           " - name: rev\n          run_after: [follow]\n          trigger_rule:"
           " NONE_FAILED\n          subagent_action:\n            prompt:"
           " \"'Check'\"\n            json_schema:\n              type: object\n"
           "              required: [ok]\n              properties:\n           "
-          "     ok: {type: boolean}\n"
+          "     ok: {\"type\": \"boolean\"}\n"
       )
     ds_buf = io.StringIO()
     with contextlib.redirect_stdout(ds_buf):
