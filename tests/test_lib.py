@@ -9509,7 +9509,7 @@ stages:
       self.assertIn(marker, inproc_stderr)
 
     # 4b. Also verify real `python3 -m lightflow` subprocess from checkout.
-    py_exe = shutil.which("python3")
+    py_exe = sys.executable
     if py_exe and os.path.isfile(
         os.path.join(oss_root, "lightflow", "__main__.py")
     ):
@@ -9518,30 +9518,43 @@ stages:
           os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
       )
       env["PYTHONDONTWRITEBYTECODE"] = "1"
-      proc = subprocess.run(
-          [
-              py_exe,
-              "-m",
-              "lightflow",
-              "start",
-              f"--lightflow={noisy_manifest}",
-              "--log_id=noisy_fd1",
-              f"--state_dir={cli_state}",
-              "--json",
-          ],
-          capture_output=True,
-          text=True,
-          env=env,
-          check=False,
-      )
-      self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-      parsed_sub = json.loads(proc.stdout)
+      sub_out_file = os.path.join(self.temp_dir, "subprocess_fd1_out.txt")
+      sub_err_file = os.path.join(self.temp_dir, "subprocess_fd2_err.txt")
+      with (
+          open(sub_out_file, "w+", encoding="utf-8") as sub_out,
+          open(sub_err_file, "w+", encoding="utf-8") as sub_err,
+      ):
+        proc = subprocess.run(
+            [
+                py_exe,
+                "-m",
+                "lightflow",
+                "start",
+                f"--lightflow={noisy_manifest}",
+                "--log_id=noisy_fd1",
+                f"--state_dir={cli_state}",
+                "--json",
+            ],
+            stdout=sub_out,
+            stderr=sub_err,
+            text=True,
+            env=env,
+            check=False,
+        )
+        sub_out.flush()
+        sub_err.flush()
+        sub_out.seek(0)
+        sub_err.seek(0)
+        proc_stdout = sub_out.read()
+        proc_stderr = sub_err.read()
+      self.assertEqual(proc.returncode, 0, msg=proc_stderr)
+      parsed_sub = json.loads(proc_stdout)
       self.assertEqual(parsed_sub["schema_version"], 1)
       self.assertEqual(parsed_sub["state"], "COMPLETED")
       self.assertEqual(parsed_sub["outputs"]["step1"]["answer"], 42)
       for marker in ("PY_STDOUT_NOISE", "RAW_FD1_NOISE", "CHILD_FD1_NOISE"):
-        self.assertNotIn(marker, proc.stdout)
-        self.assertIn(marker, proc.stderr)
+        self.assertNotIn(marker, proc_stdout)
+        self.assertIn(marker, proc_stderr)
 
     # 5. Buffered orig_stdout / sys.__stdout__ noise is flushed BEFORE fd 1
     #    restore, and a broken stderr.flush() never leaks saved_fd or leaves
@@ -10405,14 +10418,14 @@ stages:
           "      until: 'payload.outputs.join.done == true'\n      stages:\n"
           "        - name: a\n          description: Branch A\n"
           "          python_action:\n            action_id: patch\n"
-          "            dry_run_output: {ok: true}\n"
+          "            dry_run_output: {\"ok\": true}\n"
           "        - name: b\n          description: Branch B\n"
           "          python_action:\n            action_id: patch\n"
-          "            dry_run_output: {ok: true}\n"
+          "            dry_run_output: {\"ok\": true}\n"
           "        - name: join\n          description: Join A and B\n"
           "          run_after: [a, b]\n          python_action:\n"
           "            action_id: patch\n"
-          "            dry_run_output: {done: true}\n"
+          "            dry_run_output: {\"done\": true}\n"
       )
     pj_buf = io.StringIO()
     with contextlib.redirect_stdout(pj_buf):
@@ -10449,9 +10462,9 @@ stages:
           "      max_iterations: 2\n"
           "      until: 'payload.outputs.a.idx == 0'\n"
           "      stages:\n"
-          "        - name: a\n          python_action: {action_id: patch}\n"
+          "        - name: a\n          python_action: {\"action_id\": \"patch\"}\n"
           "  - name: signoff\n    run_after: [lp]\n"
-          "    operator_action: {instructions: \"'Approve'\"}\n"
+          "    operator_action: {\"instructions\": \"'Approve'\"}\n"
       )
     with self.assertRaises(engine.OperatorActionSuspended):
       with contextlib.redirect_stdout(io.StringIO()):
@@ -10482,16 +10495,16 @@ stages:
           " repeat_until:\n      max_iterations: 2\n      until:"
           " 'payload.outputs.rev.ok == true'\n      stages:\n        - name:"
           " opt\n          run_if: 'false'\n          python_action:\n         "
-          "   action_id: patch\n            dry_run_output: {val: 1}\n        -"
+          "   action_id: patch\n            dry_run_output: {\"val\": 1}\n        -"
           " name: follow\n          run_after: [opt]\n          trigger_rule:"
           " NONE_FAILED\n          run_if: \"succeeded('opt') &&"
           ' payload.outputs.opt.val > 0"\n          python_action:\n          '
-          "  action_id: patch\n            dry_run_output: {ok: true}\n       "
+          "  action_id: patch\n            dry_run_output: {\"ok\": true}\n       "
           " - name: rev\n          run_after: [follow]\n          trigger_rule:"
           " NONE_FAILED\n          subagent_action:\n            prompt:"
           " \"'Check'\"\n            json_schema:\n              type: object\n"
           "              required: [ok]\n              properties:\n           "
-          "     ok: {type: boolean}\n"
+          "     ok: {\"type\": \"boolean\"}\n"
       )
     ds_buf = io.StringIO()
     with contextlib.redirect_stdout(ds_buf):
